@@ -19,6 +19,9 @@ if (new URLSearchParams(window.location.search).get('admin') === 'true' || windo
   document.querySelector('meta[name="description"]')?.setAttribute('content', 'Conheça o painel de afiliados iNEX para acompanhar indicações, resultados e comissões.');
   void import('./AllianceLanding').then(({default: Landing}) => {
     createRoot(document.getElementById('root')!).render(<AppErrorBoundary><Landing /></AppErrorBoundary>);
+  }).catch(error => {
+    console.error('[iNEX] Falha ao carregar a página inicial:', error);
+    window.dispatchEvent(new Event('inex:startup-failed'));
   });
 } else createRoot(document.getElementById('root')!).render(
   <StrictMode><AppErrorBoundary>

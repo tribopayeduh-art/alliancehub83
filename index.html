@@ -143,12 +143,14 @@
           button.onclick = () => location.reload();
           box.append(title,text,button);initial.append(box);
         };
-        window.addEventListener('error',(event) => { if (event.target === window || event.target instanceof HTMLScriptElement) report(false); },true);
-        window.addEventListener('unhandledrejection',() => report(false));
+        window.addEventListener('error',(event) => {
+          if (event.target?.id === 'inex-entry') report(false);
+        },true);
+        window.addEventListener('inex:startup-failed', () => report(false));
         setTimeout(() => report(true),45000);
       })();
     </script>
-    <script type="module" src="/src/main.tsx"></script>
+    <script id="inex-entry" type="module" src="/src/main.tsx"></script>
   </body>
 </html>
 
