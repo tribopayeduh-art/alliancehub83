@@ -244,28 +244,18 @@
         text-align: center;
       }
     </style>
-  <link rel="stylesheet" href="css/bubble-entry.css?v=4">
+  <link rel="stylesheet" href="css/bubble-entry.css?v=5">
   <link rel="stylesheet" href="/auth-quality-games.css?v=1">
 </head>
   <body>
     <div id="root"></div>
-    <main id="bb-intro" class="bb-intro">
-      <div class="bb-intro-content">
-        <img class="bb-brand" src="images/logos/bubble-win.webp" alt="Bubble Win">
-        <div class="bb-intro-copy">
-          <p class="bb-kicker">BUBBLE WIN</p>
-          <h1>Estoure as <br>bolhas<span>.</span></h1>
-          <p>Entre na sua conta ou cadastre-se para começar.</p>
-        </div>
-        <div class="bb-entry-actions">
-          <button type="button" class="bb-auth-btn" id="bb-play">Jogar agora</button>
-          <button type="button" class="bb-secondary" id="bb-enter">Entrar</button>
-          <button type="button" class="bb-link" id="bb-signup">Criar conta</button>
-        </div>
-      </div>
-      <div class="bb-video-panel">
-        <video poster="images/video/intro-poster.webp" id="bb-intro-video" muted autoplay playsinline loop preload="none" aria-label="Apresentação do Bubble Win"></video>
-        <button type="button" class="bb-video-toggle" id="bb-video-toggle">Pausar vídeo</button>
+    <main id="bb-intro" class="bb-intro bb-reference">
+      <img class="bb-brand" src="images/logos/bubble-win.webp" alt="Bubble Win" width="160" height="52">
+      <h1>Estoure as bolhas <br>e <span>ganhe</span> <strong>R$</strong></h1>
+      <div class="bb-video-panel"><video poster="images/video/intro-poster.webp" id="bb-intro-video" muted autoplay playsinline loop preload="none" aria-label="Apresentação do Bubble Win"></video><button type="button" class="bb-video-toggle" id="bb-video-toggle">Reproduzir vídeo</button></div>
+      <div class="bb-entry-actions">
+        <button type="button" class="bb-auth-btn" id="bb-play">Jogar grátis</button>
+        <button type="button" class="bb-link" id="bb-enter">Já tenho conta →</button>
       </div>
     </main>
 
@@ -440,11 +430,10 @@
           videoToggle.textContent = 'Reproduzir vídeo';
           if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) startVideo();
           document.getElementById('bb-enter').addEventListener('click', function() { openAuth(false); });
-          document.getElementById('bb-signup').addEventListener('click', function() { openAuth(true); });
           var playBtn = document.getElementById('bb-play');
           playBtn.addEventListener('click', async function() {
             var token = getStoredToken();
-            if (!token) return openAuth(false);
+            if (!token) return openAuth(true);
             playBtn.disabled = true;
             try {
               var res = await fetch('/api/auth/me', {

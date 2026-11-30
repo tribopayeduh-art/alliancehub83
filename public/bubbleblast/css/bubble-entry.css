@@ -103,3 +103,26 @@ html[data-bb-entry="true"] body{overflow:auto}
  }
  .bb-video-panel { justify-self:start; }
 }
+
+html[data-bb-entry="true"] #bb-intro.bb-reference{
+ display:grid;grid-template-columns:minmax(0,440px);grid-auto-rows:max-content;align-content:start;justify-content:center;justify-items:center;gap:clamp(12px,2.5svh,22px);
+ width:100%;max-width:none;text-align:center;
+ padding:max(18px,calc(env(safe-area-inset-top,0px) + 14px)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+ background:linear-gradient(180deg,#1c0c303d,#10081e 96%),url('../images/backgroundmb-dark.png.webp') center top/cover;
+}
+.bb-reference .bb-brand{width:108px;height:52px;object-position:center}
+.bb-reference h1{margin:0;color:#fff;font-size:clamp(1.55rem,6.7vw,3.2rem);font-weight:900;text-transform:uppercase;letter-spacing:-.04em;line-height:1.08}
+.bb-reference h1 span{color:#ffd166}.bb-reference h1 strong{color:#00e5a8}
+.bb-reference .bb-video-panel{justify-self:center;width:min(100%,280px);border:3px solid #e06af8;border-radius:24px;box-shadow:0 0 18px #d84aff64,0 12px 28px #0008}
+.bb-reference .bb-video-panel video{aspect-ratio:540/978;max-height:min(44svh,410px);object-fit:contain;background:#12062b}
+.bb-reference .bb-video-toggle{font-size:12px;min-height:32px;padding:5px 10px;bottom:8px;right:8px}
+.bb-reference .bb-entry-actions{display:flex;flex-direction:column;gap:6px;width:min(100%,360px)}
+.bb-reference #bb-play{width:100%;background:#00e5a8;color:#071f1a;border:0;border-radius:999px;font-weight:900;text-transform:uppercase;box-shadow:0 8px 22px #00e5a84a}
+.bb-reference #bb-enter{color:#f0e7fa;width:100%}
+@media(min-width:701px){html[data-bb-entry="true"] #bb-intro.bb-reference{background:linear-gradient(#1c0c3050,#10081e 96%),url('../images/backgroundpc-dark.png.webp') center top/cover}}
+@media(orientation:landscape) and (max-height:520px){
+ html[data-bb-entry="true"] #bb-intro.bb-reference{grid-template-columns:minmax(0,250px) minmax(0,270px);align-content:center;align-items:center}
+ .bb-reference .bb-brand,.bb-reference h1,.bb-reference .bb-entry-actions{grid-column:1}
+ .bb-reference .bb-video-panel{grid-column:2;grid-row:1/4}
+ .bb-reference .bb-video-panel video{max-height:80svh}
+}
