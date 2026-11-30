@@ -33,6 +33,7 @@
     <script defer src="js/public-config-boot.js"></script>
     <script>
       window.bbEntry = /^(?:\/bubbleblast)?\/(?:index\.html|login|cadastro)?\/?$/.test(location.pathname) || location.pathname === '/bubbleblast';
+      if (window.bbEntry) document.documentElement.dataset.bbEntry = 'true';
       if (!window.bbEntry) {
         var gameModule = document.createElement('script');
         gameModule.type = 'module';
@@ -243,17 +244,17 @@
         text-align: center;
       }
     </style>
-  <link rel="stylesheet" href="css/bubble-entry.css?v=3">
+  <link rel="stylesheet" href="css/bubble-entry.css?v=4">
   <link rel="stylesheet" href="/auth-quality-games.css?v=1">
 </head>
   <body>
     <div id="root"></div>
-    <main id="bb-intro" class="bb-intro" hidden>
+    <main id="bb-intro" class="bb-intro">
       <div class="bb-intro-content">
         <img class="bb-brand" src="images/logos/bubble-win.webp" alt="Bubble Win">
         <div class="bb-intro-copy">
           <p class="bb-kicker">BUBBLE WIN</p>
-          <h1>Estoure as<br>bolhas<span>.</span></h1>
+          <h1>Estoure as <br>bolhas<span>.</span></h1>
           <p>Entre na sua conta ou cadastre-se para começar.</p>
         </div>
         <div class="bb-entry-actions">
@@ -435,7 +436,6 @@
         }
 
         if (window.bbEntry) {
-          intro.hidden = false;
           document.body.classList.add('bb-entry-page');
           videoToggle.textContent = 'Reproduzir vídeo';
           if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) startVideo();

@@ -89,3 +89,17 @@
  .bb-video-panel video { max-height:65svh; }
  .bb-entry-actions { display:flex; }
 }
+
+/* Keep the game viewport out of the public entry page's document flow. */
+html:not([data-bb-entry="true"]) #bb-intro,
+html[data-bb-entry="true"] body > #root { display:none!important; }
+html[data-bb-entry="true"],html[data-bb-entry="true"] body{height:auto;min-height:100%;margin:0;background:#10081e}
+html[data-bb-entry="true"] body{overflow:auto}
+@media(max-width:700px) and (orientation:portrait) {
+ html[data-bb-entry="true"] #bb-intro {
+   align-content:start;align-items:start;grid-auto-rows:max-content;
+   padding-top:max(16px,calc(env(safe-area-inset-top,0px) + 12px));
+   padding-bottom:max(16px,env(safe-area-inset-bottom));
+ }
+ .bb-video-panel { justify-self:start; }
+}
