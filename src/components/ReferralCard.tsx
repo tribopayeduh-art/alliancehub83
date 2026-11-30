@@ -16,10 +16,10 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({ affiliateInfo, onCop
   const handleCopy = async () => {
     setCopyError('');
     try {
-      await navigator.clipboard.writeText(affiliateInfo.referralLink);
+      await navigator.clipboard.writeText(affiliateInfo.referralLink.replace(/^http:\/\/(?=(?:www\.)?goalliancehub\.com(?:[/:]|$))/i,'https://'));
     } catch {
       const input = document.createElement('textarea');
-      input.value = affiliateInfo.referralLink;
+      input.value = affiliateInfo.referralLink.replace(/^http:\/\/(?=(?:www\.)?goalliancehub\.com(?:[/:]|$))/i,'https://');
       input.style.position = 'fixed';
       input.style.opacity = '0';
       let success=false;
@@ -31,7 +31,7 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({ affiliateInfo, onCop
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const share=async()=>{if(!navigator.share){await handleCopy();return;}setSharing(true);try{await navigator.share({title:'Meu convite iNEX',text:'Acesse pelo meu link de convite.',url:affiliateInfo.referralLink});}catch(e:any){if(e.name!=='AbortError')setCopyError('Não foi possível compartilhar. Use a opção Copiar link.');}finally{setSharing(false);}};
+  const share=async()=>{if(!navigator.share){await handleCopy();return;}setSharing(true);try{await navigator.share({title:'Meu convite iNEX',text:'Acesse pelo meu link de convite.',url:affiliateInfo.referralLink.replace(/^http:\/\/(?=(?:www\.)?goalliancehub\.com(?:[/:]|$))/i,'https://')});}catch(e:any){if(e.name!=='AbortError')setCopyError('Não foi possível compartilhar. Use a opção Copiar link.');}finally{setSharing(false);}};
 
   const formatCurrency = (val: number) => {
     return val.toLocaleString('pt-BR', {
@@ -118,7 +118,7 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({ affiliateInfo, onCop
         </div>
 
         <div className="bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl p-3 flex items-center justify-between gap-2">
-          <input aria-label="Seu link de indicação" readOnly value={affiliateInfo.referralLink} onFocus={e=>e.currentTarget.select()} className="w-full min-w-0 bg-transparent text-xs text-[#111111] outline-none"/>
+          <input aria-label="Seu link de indicação" readOnly value={affiliateInfo.referralLink.replace(/^http:\/\/(?=(?:www\.)?goalliancehub\.com(?:[/:]|$))/i,'https://')} onFocus={e=>e.currentTarget.select()} className="w-full min-w-0 bg-transparent text-xs text-[#111111] outline-none"/>
         </div>
 
         <p className="af-invite-help">Compartilhe este link para identificar os novos cadastros vinculados à sua conta.</p><div className="af-invite-actions"><button

@@ -109,7 +109,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
   };
 
   useEffect(()=>{
-    if(affiliateInfo){setLoadingInternal(false);setInfoError('');return;}
+    if(affiliateInfo){setInternalAffiliateInfo(affiliateInfo);setLocalIndications(null);setLoadingInternal(false);setInfoError('');return;}
     const controller=new AbortController();let disposed=false;
     setLoadingInternal(true);setInfoError('');
     const token=localStorage.getItem('pg_auth_token')||localStorage.getItem('paygateway_token')||localStorage.getItem('token')||'';
@@ -117,7 +117,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
     return()=>{disposed=true;controller.abort();};
   },[affiliateInfo,infoAttempt,currentUser?.id]);
 
-  const activeInfo = affiliateInfo || internalAffiliateInfo;
+  const activeInfo = internalAffiliateInfo || affiliateInfo;
   const motionRef=useDashboardMotion(`${!!activeInfo}:${opsActiveTab}`);
 
   const rawIndicationsList = localIndications || activeInfo?.indications || [];
@@ -128,7 +128,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
     const deposited = Number(ind.totalDeposited || 0) + Number(ind.subNetworkDeposits || 0) > 0;
     if (depositFilter === 'deposited' && !deposited) return false;
     if (depositFilter === 'no_deposit' && deposited) return false;
-    const itemGame = ind.registeredGame || ind.lastGameId || 'g_block_puzzle';
+    const itemGame = ind.registeredGame || ind.lastGameId || '';
     if (gameFilter !== 'all' && itemGame !== gameFilter) return false;
     if (!searchTerm.trim()) return true;
     const query = searchTerm.toLowerCase();
@@ -185,7 +185,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
       setInternalAffiliateInfo(data);setLocalIndications(data.indications||[]);
       const now = new Date();
       setLastSyncedTime(`${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`);
-      onShowToast?.('Métricas operacionais sincronizadas em tempo real!', 'success');
+      onShowToast?.('Dados da rede atualizados.', 'success');
     } catch (e) {
       console.error(e);
       onShowToast?.('Erro ao atualizar métricas.', 'error');
@@ -194,14 +194,13 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
     }
   };
 
-  const allInfluencers = rawIndicationsList.filter(ind => ind.isInfluencer);
 
   const scopedIndications = rawIndicationsList.filter((ind) => {
     if (opsScope === 'influencers') return ind.isInfluencer;
     if (opsScope === 'direct') return !ind.isInfluencer;
     return true; // 'all'
   }).filter((ind) => {
-    const itemGame = ind.registeredGame || ind.lastGameId || 'g_block_puzzle';
+    const itemGame = ind.registeredGame || ind.lastGameId || '';
     if (gameFilter !== 'all' && itemGame !== gameFilter) return false;
     return true;
   });
@@ -309,7 +308,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
     revenue: scopedIndications.reduce((sum, ind) => sum + getItemRevenue(ind), 0),
     registrations: scopedIndications.reduce((sum, ind) => sum + getItemRegistrations(ind), 0),
     ftds: scopedIndications.reduce((sum, ind) => sum + getItemFtds(ind), 0),
-    activeInfluencers: allInfluencers.length,
+    activeInfluencers: scopedIndications.filter(ind => ind.isInfluencer).length,
     totalMembers: rawIndicationsList.length,
   };
 
@@ -437,7 +436,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                 className="affiliate-sync-btn cursor-pointer"
                 title="Sincronizar dados em tempo real"
               >
-                <RotateCw className={`w-3.5 h-3.5 ${isRefreshingOps ? 'animate-spin text-blue-600' : ''}`} />
+                <RotateCw className={`w-3.5 h-3.5 ${isRefreshingOps ? 'animate-spin text-slate-600' : ''}`} />
                 <span className="hidden sm:inline">{isRefreshingOps ? 'Sincronizando...' : 'Sincronizar'}</span>
               </button>
             </div>
@@ -464,10 +463,10 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                     window.location.href = '/parceiros';
                   }
                 }}
-                className="px-3 py-1.5 bg-gradient-to-r from-amber-500 via-emerald-600 to-teal-700 hover:from-amber-600 hover:to-teal-800 text-white text-[11px] font-black rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 border border-emerald-400/30"
+                className="px-3 py-1.5 bg-gradient-to-r from-amber-500 via-emerald-600 to-teal-700 hover:from-amber-600 hover:to-teal-800 text-white text-[11px] font-black rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 border border-slate-400/30"
                 title="Acessar Painel de Parceiro VIP (parceiro.goalliancehub.com ou /parceiros)"
               >
-                <Crown className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                <Crown className="w-3.5 h-3.5 text-slate-200 shrink-0" />
                 <span>Painel Parceiro</span>
               </button>
             )}
@@ -513,7 +512,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
               <small>Depósitos da rede</small>
               {averageTicket > 0 && (
                 <span className="affiliate-kpi-subpill green">
-                  Ticket Médio: R$ {averageTicket.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  Volume por primeiro depósito: R$ {averageTicket.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               )}
             </div>
@@ -565,7 +564,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpsActiveTab('metrics')}
-                    className={`text-xs font-black transition-colors cursor-pointer flex items-center gap-1.5 ${opsActiveTab === 'metrics' ? 'text-[var(--ops-text)] underline decoration-2 underline-offset-4 decoration-blue-600' : 'text-[var(--ops-muted)]'}`}
+                    className={`text-xs font-black transition-colors cursor-pointer flex items-center gap-1.5 ${opsActiveTab === 'metrics' ? 'text-[var(--ops-text)] underline decoration-2 underline-offset-4 decoration-slate-600' : 'text-[var(--ops-muted)]'}`}
                   >
                     <BarChart3 className="w-3.5 h-3.5" />
                     Métricas dos Afiliados
@@ -574,7 +573,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpsActiveTab('ranking')}
-                    className={`text-xs font-black transition-colors cursor-pointer ${opsActiveTab === 'ranking' ? 'text-[var(--ops-text)] underline decoration-2 underline-offset-4 decoration-blue-600' : 'text-[var(--ops-muted)]'}`}
+                    className={`text-xs font-black transition-colors cursor-pointer ${opsActiveTab === 'ranking' ? 'text-[var(--ops-text)] underline decoration-2 underline-offset-4 decoration-slate-600' : 'text-[var(--ops-muted)]'}`}
                   >
                     Ranking de influenciadores
                   </button>
@@ -582,9 +581,9 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpsActiveTab('feed')}
-                    className={`text-xs font-black transition-colors cursor-pointer flex items-center gap-1.5 ${opsActiveTab === 'feed' ? 'text-[var(--ops-text)] underline decoration-2 underline-offset-4 decoration-blue-600' : 'text-[var(--ops-muted)]'}`}
+                    className={`text-xs font-black transition-colors cursor-pointer flex items-center gap-1.5 ${opsActiveTab === 'feed' ? 'text-[var(--ops-text)] underline decoration-2 underline-offset-4 decoration-slate-600' : 'text-[var(--ops-muted)]'}`}
                   >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="w-2 h-2 rounded-full bg-slate-500 animate-pulse" />
                     Ativações em Tempo Real
                   </button>
                 </div>
@@ -604,28 +603,28 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                     <strong className="text-base font-extrabold text-zinc-900 block mt-0.5">
                       {conversionPercentage.toFixed(1).replace('.', ',')}%
                     </strong>
-                    <span className="text-[10px] text-emerald-600 font-semibold">{operationTotals.ftds} ativados</span>
+                    <span className="text-[10px] text-slate-600 font-semibold">{operationTotals.ftds} ativados</span>
                   </div>
                   <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80">
                     <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Ticket Médio</span>
                     <strong className="text-base font-extrabold text-zinc-900 block mt-0.5">
                       R$ {averageTicket > 0 ? averageTicket.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0,00'}
                     </strong>
-                    <span className="text-[10px] text-blue-600 font-semibold">Por depósito</span>
+                    <span className="text-[10px] text-slate-600 font-semibold">Volume total ÷ primeiros depósitos</span>
                   </div>
                   <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80">
                     <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Volume Total</span>
-                    <strong className="text-base font-extrabold text-emerald-600 block mt-0.5">
+                    <strong className="text-base font-extrabold text-slate-600 block mt-0.5">
                       R$ {operationTotals.revenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </strong>
                     <span className="text-[10px] text-zinc-500 font-semibold">{operationTotals.registrations} cadastros</span>
                   </div>
                   <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Afiliados Ativos</span>
-                    <strong className="text-base font-extrabold text-indigo-600 block mt-0.5">
-                      {operationTotals.activeInfluencers || scopedIndications.length}
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Influenciadores no recorte</span>
+                    <strong className="text-base font-extrabold text-slate-600 block mt-0.5">
+                      {operationTotals.activeInfluencers}
                     </strong>
-                    <span className="text-[10px] text-zinc-500 font-semibold">Na rede ativa</span>
+                    <span className="text-[10px] text-zinc-500 font-semibold">No filtro atual</span>
                   </div>
                 </div>
 
@@ -633,7 +632,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                 <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h4 className="text-xs font-bold text-zinc-900 tracking-tight">Distribuição de Receita por Afiliado</h4>
+                      <h4 className="text-xs font-bold text-zinc-900 tracking-tight">Depósitos por indicação</h4>
                       <p className="text-[11px] text-zinc-500">Comparativo dos maiores geradores de volume na sua rede</p>
                     </div>
                     <span className="text-[10px] font-bold bg-white px-2 py-0.5 rounded-full border border-zinc-200 text-zinc-600 shadow-2xs">
@@ -660,7 +659,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                               <strong className="text-zinc-800 truncate">{item.referredName || 'Afiliado Sem Nome'}</strong>
                               <span className="text-zinc-400 font-mono text-[10px]">({convRate}% conv.)</span>
                             </div>
-                            <strong className="text-emerald-700 font-extrabold shrink-0">
+                            <strong className="text-slate-700 font-extrabold shrink-0">
                               R$ {rev.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </strong>
                           </div>
@@ -685,7 +684,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                 {/* 3. Detailed Metrics by Affiliate (Compact iPhone-style cards & actions) */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-zinc-900 tracking-tight">Detalhamento Individual de Métricas</h4>
+                    <h4 className="text-xs font-bold text-zinc-900 tracking-tight">Desempenho por indicação</h4>
                     <span className="text-[11px] text-zinc-400">{filteredRankingList.length} afiliados</span>
                   </div>
 
@@ -727,18 +726,18 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                             </div>
                             <div className="bg-zinc-50 rounded-xl p-1.5">
                               <span className="text-[9px] text-zinc-400 block">FTDs</span>
-                              <strong className="text-[11px] font-bold text-blue-700">{ftds}</strong>
+                              <strong className="text-[11px] font-bold text-slate-700">{ftds}</strong>
                             </div>
                             <div className="bg-zinc-50 rounded-xl p-1.5">
                               <span className="text-[9px] text-zinc-400 block">Conversão</span>
-                              <strong className="text-[11px] font-bold text-emerald-700">{conv}%</strong>
+                              <strong className="text-[11px] font-bold text-slate-700">{conv}%</strong>
                             </div>
                           </div>
 
                           <div className="flex items-center justify-between pt-1">
                             <div>
                               <span className="text-[9px] text-zinc-400 block">Depósitos Gerados</span>
-                              <strong className="text-xs font-extrabold text-emerald-600">
+                              <strong className="text-xs font-extrabold text-slate-600">
                                 R$ {rev.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </strong>
                             </div>
@@ -750,7 +749,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                                   href={waLink}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="h-7 w-7 rounded-xl bg-zinc-100 hover:bg-emerald-50 text-emerald-600 flex items-center justify-center transition active:scale-95 shadow-2xs cursor-pointer"
+                                  className="h-7 w-7 rounded-xl bg-zinc-100 hover:bg-slate-50 text-slate-600 flex items-center justify-center transition active:scale-95 shadow-2xs cursor-pointer"
                                   title="WhatsApp"
                                 >
                                   <Smartphone className="w-3.5 h-3.5" />
@@ -858,7 +857,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                           <span className="flex items-center gap-1.5">
                             {ind.referredName || 'Usuário'}
                             {ind.isInfluencer && (
-                              <span className="inline-block px-1.5 py-0.2 text-[8px] font-black rounded bg-purple-100 text-purple-700">
+                              <span className="inline-block px-1.5 py-0.2 text-[8px] font-black rounded bg-slate-100 text-slate-700">
                                 Influenciador
                               </span>
                             )}
@@ -880,7 +879,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                       <span className="flex items-center gap-1">
                         <span className="game-pill">{ind.lastGameName || 'Block Win'}</span>
                         {indConv > 0 && (
-                          <span className="text-[8px] font-extrabold text-emerald-600 bg-emerald-50 px-1 py-0.5 rounded">
+                          <span className="text-[8px] font-extrabold text-slate-600 bg-slate-50 px-1 py-0.5 rounded">
                             {indConv.toFixed(0)}%
                           </span>
                         )}
@@ -942,7 +941,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                           </div>
                         </div>
                         <div className="text-right">
-                          <span className={`affiliate-feed-badge ${hasDep ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}>
+                          <span className={`affiliate-feed-badge ${hasDep ? 'bg-slate-100 text-slate-800' : 'bg-slate-100 text-slate-800'}`}>
                             {hasDep ? 'Confirmado' : 'Registrado'}
                           </span>
                           <p className="text-[7px] text-[var(--ops-muted)] mt-1">Ao vivo</p>
@@ -1085,16 +1084,16 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
               <div className="bg-[#F8FAFC] p-3.5 rounded-2xl border border-[#E2E8F0] col-span-2 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-0.5 flex items-center gap-1">
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> Depósitos Gerados na Rede
+                    <TrendingUp className="w-3.5 h-3.5 text-slate-600" /> Depósitos Gerados na Rede
                   </span>
-                  <span className="text-lg font-extrabold text-emerald-700 font-mono">
+                  <span className="text-lg font-extrabold text-slate-700 font-mono">
                     R$ {(influencerMetricsItem.subNetworkDeposits || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                   <span className="text-[10px] text-slate-500 block mt-0.5">
                     Volume acumulado depositado pelos indicados do influenciador
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-2xl bg-[#111111] text-emerald-400 flex items-center justify-center shadow-2xs shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#111111] text-slate-400 flex items-center justify-center shadow-2xs shrink-0">
                   <Wallet className="w-5 h-5" />
                 </div>
               </div>
@@ -1130,7 +1129,7 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
 
               {/* Saldo de Comissão de Afiliado */}
               <div className="bg-[#F8FAFC] p-3 rounded-2xl border border-[#E2E8F0]">
-                <div className="w-6 h-6 rounded-lg bg-amber-100 p-1 flex items-center justify-center mb-1.5">
+                <div className="w-6 h-6 rounded-lg bg-slate-100 p-1 flex items-center justify-center mb-1.5">
                   <img src={logoImg} alt="Logo" className="w-full h-full object-contain" />
                 </div>
                 <span className="text-[10px] font-semibold text-slate-500 block">Saldo de Comissão</span>
@@ -1146,10 +1145,10 @@ export const LegacyAffiliatesView: React.FC<AffiliatesViewProps> = ({
                     Acordo de Comissão (RevShare)
                   </span>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs font-extrabold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 font-mono">
+                    <span className="text-xs font-extrabold text-slate-700 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-100 font-mono">
                       Influenciador: {influencerMetricsItem.influencerRate ?? 50}%
                     </span>
-                    <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100 font-mono">
+                    <span className="text-xs font-extrabold text-slate-700 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-100 font-mono">
                       Sua Margem: {Math.max(10, (activeInfo.revSharePercent ?? 70) - (influencerMetricsItem.influencerRate ?? 50))}%
                     </span>
                   </div>
