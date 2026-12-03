@@ -687,53 +687,22 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
       return;
     }
 
-    let profit = parseFloat((betAmount * multiplier).toFixed(2));
-
     setCashingOut(true);
-    playAudioFx('cashout', soundEnabled);
-
     try {
       const token = localStorage.getItem('pg_auth_token') || localStorage.getItem('paygateway_token');
-      if (token) {
-        const res = await fetch('/api/game/cashout', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            betId: activeBetId,
-            betAmount,
-            multiplier,
-            profitAmount: profit,
-          }),
-        });
-
-        const data = await readApiJson(res);
-        if (!res.ok) throw new Error(data.error || 'Erro ao realizar cashout');
-
-        if(!Number.isFinite(data.profit)||!Number.isFinite(data.balance))throw new Error('Resultado financeiro não confirmado. Consulte a rodada antes de repetir.');
-        profit=Number(data.profit);
-        if (typeof data.balance === 'number') {
-          setCurrentBalance(data.balance);
-          if (onUpdateUserBalance) {
-            onUpdateUserBalance(data.balance);
-          }
-        } else {
-          const updatedBal = parseFloat((currentBalance + profit).toFixed(2));
-          setCurrentBalance(updatedBal);
-          if (onUpdateUserBalance) {
-            onUpdateUserBalance(updatedBal);
-          }
-        }
-      } else {
-        const updatedBal = parseFloat((currentBalance + profit).toFixed(2));
-        setCurrentBalance(updatedBal);
-        if (onUpdateUserBalance) {
-          onUpdateUserBalance(updatedBal);
-        }
+      if (!token || !activeBetId) throw new Error('Entre na conta e inicie uma rodada para confirmar o resultado.');
+      const res = await fetch('/api/games/g_block_puzzle/result', {
+        method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`},
+        body:JSON.stringify({betId:activeBetId}),
+      });
+      const data = await readApiJson(res);
+      if (!res.ok || !Number.isFinite(data.payoutAmount) || data.payoutAmount < 0 || !Number.isFinite(data.balance)) {
+        throw new Error(data.error || 'Resultado financeiro não confirmado.');
       }
-
+      const profit = Number(data.payoutAmount);
+      setCurrentBalance(data.balance);
+      onUpdateUserBalance?.(data.balance);
+      playAudioFx(profit > 0 ? 'cashout' : 'fail', soundEnabled);
       setCashedOutAmount(profit);
       setCashoutSuccess(true);
       onShowToast(profit>0?`Prêmio confirmado: R$ ${profit.toLocaleString('pt-BR',{minimumFractionDigits:2})}.`:'Rodada concluída sem prêmio financeiro.',profit>0?'success':'info');
@@ -744,11 +713,7 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
     }
   };
 
-  const currentProfit = (betAmount * multiplier).toFixed(2);
-  const formattedProfit = parseFloat(currentProfit).toLocaleString('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+
 
   // Calculate multiplier tier percentage for level bar (max 10.0x for gauge display)
   const multProgressPercent = Math.min(100, Math.max(0, ((multiplier - 1.0) / 9.0) * 100));
@@ -812,10 +777,10 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
 
           <div className="flex items-center justify-between px-1 text-[9px] sm:text-[10px] text-cyan-300 font-extrabold font-mono tracking-wider uppercase">
             <div className="flex items-center gap-1.5">
-              <span>GANHOS ACUMULADOS</span>
+              <span>PROGRESSO DA PARTIDA</span>
               {isUserInfluencer ? (
                 <span className="bg-gradient-to-r from-amber-500/30 to-emerald-500/30 text-amber-300 border border-amber-500/40 text-[8px] font-black px-1.5 py-0.2 rounded flex items-center gap-0.5 animate-pulse">
-                  INFLUENCIADOR (80% WIN)
+                  INFLUENCIADOR
                 </span>
               ) : (
                 <span className={`text-[8px] font-bold px-1.5 py-0.2 rounded ${
@@ -839,7 +804,7 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
 
           {/* Accumulated Profit Display */}
           <div className="text-xl sm:text-2xl font-black text-[#00E676] font-mono tracking-tight drop-shadow-[0_0_12px_rgba(0,230,118,0.5)]">
-            R$ {formattedProfit}
+            {multiplier.toFixed(2)}×
           </div>
 
           {/* Multiplier Level Progress Bar */}
@@ -1012,7 +977,7 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
             className="w-full py-2.5 sm:py-3.5 px-3 sm:px-4 bg-gradient-to-r from-[#FFD700] via-[#FFC000] to-[#FF9900] hover:brightness-110 active:scale-98 text-[#201200] font-black text-xs sm:text-base rounded-xl sm:rounded-2xl shadow-xl shadow-amber-500/20 transition-all cursor-pointer uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 border border-amber-200/50 font-mono disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
             <DollarSign className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-            <span>RETIRAR GANHOS (R$ {formattedProfit})</span>
+            <span>CONFIRMAR RESULTADO</span>
           </button>
         </div>
 
@@ -1061,18 +1026,18 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
           <div className="bg-gradient-to-b from-[#0D1B3E] via-[#09122B] to-[#060B1C] border border-emerald-400/50 rounded-3xl p-6 max-w-sm w-full text-center space-y-5 shadow-2xl relative overflow-hidden">
             
             <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-[#00E676] p-0.5 mx-auto flex items-center justify-center shadow-2xl shadow-[#00E676]/40 animate-bounce">
-              <CheckCircle2 className="w-12 h-12 text-[#00E676]" />
+              {cashedOutAmount > 0 ? <CheckCircle2 className="w-12 h-12 text-[#00E676]" /> : <span className="text-3xl text-slate-300" aria-hidden="true">—</span>}
             </div>
 
             <div className="space-y-1 font-mono">
               <span className="text-[10px] text-emerald-400 font-extrabold uppercase tracking-widest">
-                LUCRO MULTIPLICADO!
+                {cashedOutAmount > 0 ? 'PRÊMIO CONFIRMADO' : 'RODADA SEM PRÊMIO'}
               </span>
               <h3 className="text-3xl font-black text-white tracking-tight">
                 R$ {cashedOutAmount.toFixed(2).replace('.', ',')}
               </h3>
               <p className="text-xs text-slate-400">
-                Multiplicador de <span className="text-[#FFE600] font-bold">{multiplier.toFixed(2)}x</span> alcançado!
+                {cashedOutAmount > 0 ? 'Valor creditado na carteira.' : 'Nenhum valor foi creditado nesta rodada.'}
               </p>
             </div>
 
@@ -1082,12 +1047,12 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
                 <span className="font-bold text-white">R$ {betAmount.toFixed(2)}</span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Multiplicador:</span>
-                <span className="font-bold text-amber-400">{multiplier.toFixed(2)}x</span>
+                <span className="text-slate-400">Multiplicador do pagamento:</span>
+                <span className="font-bold text-amber-400">{betAmount > 0 ? (cashedOutAmount / betAmount).toFixed(2) : "0.00"}×</span>
               </div>
               <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-800">
-                <span className="text-emerald-400 font-bold">Lucro Total Depositado:</span>
-                <span className="font-black text-[#00E676] text-sm">+R$ {cashedOutAmount.toFixed(2)}</span>
+                <span className="text-emerald-400 font-bold">Total creditado:</span>
+                <span className="font-black text-[#00E676] text-sm">R$ {cashedOutAmount.toFixed(2)}</span>
               </div>
             </div>
 
