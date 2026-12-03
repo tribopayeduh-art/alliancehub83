@@ -1,3 +1,4 @@
+import {blockSettlement} from './blockSettlement.ts';
 import { drawScratchPrize } from './scratchRtp.ts';
 import crypto from 'node:crypto';
 import type {GameBetDB,UserDB} from './db.ts';
@@ -75,14 +76,20 @@ export async function startStandardGame(db:any,user:UserDB|null,game:string,body
  if(config.status==='inactive'||config.maintenance)throw failure('O jogo está em manutenção.');
  if(!Number.isFinite(amount)||!Number.isSafeInteger(Math.round(amount*100))||Math.abs(amount*100-Math.round(amount*100))>1e-7||amount<=0||amount<(config.minBet??1)||amount>(config.maxBet??500))throw failure('Entrada fora dos limites do jogo.');
  const id=betId(gameId,user.id,key);
- const balance=await db.startGameBetAtomic({id,userId:user.id,gameId,betAmount:amount,payoutAmount:0,multiplier:1,status:'active',difficulty:config.difficulty||'medium',createdAt:new Date().toISOString()} as GameBetDB,gameId);
- return {success:true,betId:id,balance};
+ const bet={id,userId:user.id,gameId,betAmount:amount,payoutAmount:0,multiplier:1,status:'active',difficulty:config.difficulty||'medium',createdAt:new Date().toISOString()} as GameBetDB;
+ const balance=gameId==='g_block_puzzle'?await blockSettlement.start(bet):await db.startGameBetAtomic(bet,gameId);
+ return {success:true,betId:id,balance,...(gameId==='g_block_puzzle'?{round:await blockSettlement.blockRoundState(id,user.id)}:{})};
 }
 export async function settleStandardGame(db:any,user:UserDB|null,game:string,body:any){
  player(user);const gameId=standardGames[game];if(!gameId)throw failure('Jogo não encontrado.',404);
  const bet=typeof body.betId==='string'?await db.getGameBetById(body.betId):null;
  if(!bet||bet.userId!==user.id||bet.gameId!==gameId)throw failure('Rodada não encontrada.',404);
- const balance=await db.settleGameBetAtomic(bet.id,user.id,0,'cashed_out',gameId,gameId);
+ if(gameId==='g_block_puzzle'&&body.action==='move'){
+  const {version,pieceIndex,row,col}=body;
+  if(!Number.isSafeInteger(version)||version<0)throw failure('Movimento inválido.');
+  return {round:await blockSettlement.moveBlockRound(bet.id,user.id,{version,pieceIndex,row,col})};
+ }
+ const balance=gameId==='g_block_puzzle'&&/^g_block_puzzle_/.test(bet.id)?await blockSettlement.settle(bet.id,user.id,body.version):await db.settleGameBetAtomic(bet.id,user.id,0,'cashed_out',gameId,gameId);
  const settled=await db.getGameBetById(bet.id),payout=Number(settled.payoutAmount||0);
- return {success:true,balance,payout,payoutAmount:payout,won:payout>0,status:settled.status,coins:Math.floor(payout),financialModel:'server-authoritative'};
+ return {success:true,balance,payout,payoutAmount:payout,won:payout>0,status:settled.status,multiplier:settled.multiplier,coins:Math.floor(payout),financialModel:'server-authoritative'};
 }

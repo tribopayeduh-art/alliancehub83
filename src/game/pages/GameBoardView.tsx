@@ -3,12 +3,8 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { GameUser, Piece, BoardGrid } from '../types';
 import {
   createEmptyBoard,
-  generateRandomPieces,
   canPlacePiece,
-  placePieceOnBoard,
-  checkAndClearLines,
   canAnyPieceFit,
-  calculatePieceBlockCount,
 } from '../engine/blockPuzzleEngine';
 import {
   ArrowLeft,
@@ -165,15 +161,7 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
 
   const isUserInfluencer = Boolean(user?.isInfluencer || gameConfig.isInfluencerMode);
 
-  const [pieces, setPieces] = useState<Piece[]>(() =>
-    generateRandomPieces({
-      rtpPercent: isUserInfluencer ? 99.8 : 96,
-      difficulty: 'easy',
-      isInfluencer: isUserInfluencer,
-      currentMultiplier: 1.0,
-      betAmount: 1.0,
-    })
-  );
+  const [pieces, setPieces] = useState<Piece[]>([]);
   const [selectedPieceIndex, setSelectedPieceIndex] = useState<number | null>(null);
 
   // Fetch Real Game Config on load & Poll every 3 seconds for real-time admin tweaks
@@ -235,8 +223,6 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
   const [score, setScore] = useState<number>(0);
   const [highScore, setHighScore] = useState<number>(0);
   const [clearedLinesTotal, setClearedLinesTotal] = useState<number>(0);
-  const [combo, setCombo] = useState<number>(0);
-  const [maxCombo, setMaxCombo] = useState<number>(0);
 
   const [hoverRow, setHoverRow] = useState<number | null>(null);
   const [hoverCol, setHoverCol] = useState<number | null>(null);
@@ -415,29 +401,58 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
     }
   }, [user?.balance]);
 
-  // Deduct initial bet on game start if authenticated
-  useEffect(() => {
+  const roundRef = useRef<{version:number;over:boolean;eligible:boolean;payout:number} | null>(null);
+  const busy = useRef(false);
+  const startKey = useRef('');
+  const [roundBusy, setRoundBusy] = useState(false);
+  const [payoutOffer, setPayoutOffer] = useState(0);
+  const [settledMultiplier, setSettledMultiplier] = useState(0);
+  const [startError, setStartError] = useState('');
+  const postRound = async (action:string, body:object, key?:string) => {
     const token = localStorage.getItem('pg_auth_token') || localStorage.getItem('paygateway_token');
-    if (token && betAmount > 0) {
-      fetch('/api/game/start-bet', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ betAmount }),
-      })
-        .then((res) => (res.ok ? readApiJson(res) : null))
-        .then((data) => {
-          if (data && typeof data.balance === 'number') {
-            if (data.betId) setActiveBetId(data.betId);
-            setCurrentBalance(data.balance);
-            if (onUpdateUserBalance) onUpdateUserBalance(data.balance);
-          }
-        })
-        .catch(() => {});
+    if (!token) throw new Error('Entre na conta para jogar.');
+    const res = await fetch('/api/games/g_block_puzzle/'+action, {
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`,
+        ...(key ? {'Idempotency-Key':key} : {})}, body:JSON.stringify(body),
+    });
+    const data = await readApiJson(res);
+    if (!res.ok) throw new Error(data.error || 'Não foi possível confirmar a operação.');
+    return data;
+  };
+  const applyRound = (round:any) => {
+    roundRef.current = round;
+    setBoard(round.board);
+    setPieces(round.pieces);
+    setMultiplier(round.multiplier);
+    setScore(round.score);
+    setClearedLinesTotal(round.lines);
+    setPayoutOffer(round.payout);
+  };
+  const startRound = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRoundBusy(true);
+    setStartError('');
+    if (!startKey.current) startKey.current = crypto.randomUUID();
+    try {
+      const data = await postRound('bet', {betAmount}, startKey.current);
+      if (!data.round || !data.betId) throw new Error('Tabuleiro não confirmado.');
+      setActiveBetId(data.betId);
+      setCurrentBalance(data.balance);
+      onUpdateUserBalance?.(data.balance);
+      applyRound(data.round);
+      setGameOver(false);
+      setCashoutSuccess(false);
+      setSelectedPieceIndex(null);
+      setIsNewRecord(false);
+    } catch (err:any) {
+      setStartError(err.message);
+    } finally {
+      busy.current = false;
+      setRoundBusy(false);
     }
-  }, []);
+  };
+  useEffect(() => { void startRound(); }, []);
 
   // Fetch High Score
   useEffect(() => {
@@ -456,218 +471,46 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
     }
   }, []);
 
-  // Handle Game Restart
   const handleRestart = () => {
-    const token = localStorage.getItem('pg_auth_token') || localStorage.getItem('paygateway_token');
-    if (token && betAmount > 0) {
-      if (currentBalance < betAmount) {
-        onShowToast('Saldo insuficiente para iniciar nova aposta!', 'error');
-        if (onOpenDeposit) onOpenDeposit();
-        return;
-      }
-
-      fetch('/api/game/start-bet', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ betAmount }),
-      })
-        .then((res) => (res.ok ? readApiJson(res) : null))
-        .then((data) => {
-          if (data && typeof data.balance === 'number') {
-            if (data.betId) setActiveBetId(data.betId);
-            setCurrentBalance(data.balance);
-            if (onUpdateUserBalance) onUpdateUserBalance(data.balance);
-          }
-        })
-        .catch(() => {});
-    }
-
-    setBoard(createEmptyBoard());
-    const initMult = gameConfig.initialMultiplier || 1.0;
-    setPieces(
-      generateRandomPieces({
-        rtpPercent: gameConfig.rtpPercent,
-        difficulty: gameConfig.difficulty,
-        isInfluencer: isUserInfluencer,
-        currentMultiplier: initMult,
-        betAmount: betAmount,
-        antiBailoutMode: gameConfig.antiBailoutMode,
-        heavyBlocksForce: gameConfig.heavyBlocksForce,
-        dynamicRetention: gameConfig.dynamicRetention,
-        streakLimiterMultiplier: gameConfig.streakLimiterMultiplier,
-        nearLossPressure: gameConfig.nearLossPressure,
-        winStreakBrake: gameConfig.winStreakBrake,
-        antiComboBlocker: gameConfig.antiComboBlocker,
-        highBetResistance: Boolean(gameConfig.highBetResistance && betAmount >= 10),
-        giantPieceFrequency: gameConfig.giantPieceFrequency,
-        instantLossOnTargetProfit: gameConfig.instantLossOnTargetProfit,
-        tightenOnHighOccupancy: gameConfig.tightenOnHighOccupancy,
-        maxMultiplier: gameConfig.maxMultiplier,
-        retentionAggressiveness: gameConfig.retentionAggressiveness,
-        forceLossOnMaxMultiplier: gameConfig.forceLossOnMaxMultiplier,
-        consecutiveWinDecay: gameConfig.consecutiveWinDecay,
-        smartRtp: gameConfig.smartRtp,
-        smartRtpEasyThreshold: gameConfig.smartRtpEasyThreshold,
-        smartRtpMidThreshold: gameConfig.smartRtpMidThreshold,
-        smartRtpHardThreshold: gameConfig.smartRtpHardThreshold,
-        smartRtpMaxTarget: gameConfig.smartRtpMaxTarget,
-      })
-    );
-    setSelectedPieceIndex(null);
-    setScore(0);
-    setMultiplier(initMult);
-    setClearedLinesTotal(0);
-    setCombo(0);
-    setMaxCombo(0);
-    setGameOver(false);
-    setCashoutSuccess(false);
-    setIsNewRecord(false);
-    setMultiplierAlert(null);
+    if (busy.current) return;
+    startKey.current = '';
+    void startRound();
   };
 
-  // Check Game Over
-  const checkGameOverState = useCallback(
-    (currentBoard: BoardGrid, currentPieces: Piece[]) => {
-      if (currentPieces.length > 0) {
-        const canFit = canAnyPieceFit(currentBoard, currentPieces);
-        if (!canFit) {
-          setGameOver(true);
-          playAudioFx('fail', soundEnabled);
-
-          const isRecord = score > highScore;
-          if (isRecord) {
-            setHighScore(score);
-            setIsNewRecord(true);
-          }
-
-          const token = localStorage.getItem('pg_auth_token');
-          if (token && user) {
-            fetch('/api/game/session', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                betId: activeBetId,
-                score,
-                lines: clearedLinesTotal,
-                maxCombo,
-              }),
-            }).then(async response=>{const result=await readApiJson(response);if(!response.ok)throw new Error(result.error||'Resultado não confirmado.');if(typeof result.balance==='number'){setCurrentBalance(result.balance);onUpdateUserBalance?.(result.balance);}setCashedOutAmount(Number(result.payoutAmount||0));if(Number(result.payoutAmount)>0)setCashoutSuccess(true);}).catch(error=>onShowToast(error.message||'Confira seu resultado no histórico.','error'));
-          }
-        }
-      }
-    },
-    [score, highScore, clearedLinesTotal, maxCombo, user, soundEnabled, activeBetId]
-  );
-
-  // Trigger temporary multiplier alert toast
-  const triggerMultiplierToast = (msg: string) => {
-    setMultiplierAlert(msg);
-    setTimeout(() => {
-      setMultiplierAlert(null);
-    }, 2000);
+  const confirmResult = async (betId:string, version:number) => {
+    const result = await postRound('result', {betId, version});
+    if (!Number.isFinite(result.payoutAmount) || result.payoutAmount < 0 || !Number.isFinite(result.balance))
+      throw new Error('Resultado financeiro não confirmado.');
+    setCurrentBalance(result.balance);
+    onUpdateUserBalance?.(result.balance);
+    setCashedOutAmount(result.payoutAmount);
+    setSettledMultiplier(result.multiplier ?? 0);
+    setCashoutSuccess(result.payoutAmount > 0);
+    setGameOver(result.payoutAmount === 0);
+    setPayoutOffer(0);
+    playAudioFx(result.payoutAmount > 0 ? 'cashout' : 'fail', soundEnabled);
   };
 
-  // Handle placing piece
-  const handlePlacePiece = (pieceIndex: number, startRow: number, startCol: number) => {
-    if (gameOver || cashoutSuccess) return;
-    if (pieceIndex === null || pieceIndex >= pieces.length) return;
-
-    const piece = pieces[pieceIndex];
-    if (!canPlacePiece(board, piece, startRow, startCol)) {
-      onShowToast('A peça não cabe nesta posição!', 'info');
-      return;
-    }
-
-    // Place piece
-    const boardWithPiece = placePieceOnBoard(board, piece, startRow, startCol);
-    const pieceBlocks = calculatePieceBlockCount(piece);
-    const blockPoints = pieceBlocks * 10;
-
-    // Check line clears
-    const { newBoard, linesCleared } = checkAndClearLines(boardWithPiece);
-
-    let newCombo = combo;
-    let addedScore = blockPoints;
-    let multBoost = 0.03; // Small boost for placing a piece
-
-    const stepMultiplier = gameConfig.lineMultiplierStep || 0.40;
-
-    if (linesCleared > 0) {
-      playAudioFx('clear', soundEnabled);
-      newCombo = combo + 1;
-      const comboMultiplier = Math.max(1, newCombo);
-      addedScore += linesCleared * 100 * comboMultiplier;
-      setClearedLinesTotal((prev) => prev + linesCleared);
-
-      // Multiplier increase logic using dynamic step
-      multBoost += linesCleared * stepMultiplier + (newCombo > 1 ? newCombo * 0.20 : 0);
-      triggerMultiplierToast(`+${multBoost.toFixed(2)}x MULTIPLICADOR!`);
-    } else {
-      playAudioFx('place', soundEnabled);
-      newCombo = 0;
-    }
-
-    const maxAllowedMult = gameConfig.maxMultiplier || 100.0;
-    const newMult = Math.min(maxAllowedMult, Math.round((multiplier + multBoost) * 100) / 100);
-    const newScore = score + addedScore;
-
-    setScore(newScore);
-    setMultiplier(newMult);
-    setCombo(newCombo);
-    if (newCombo > maxCombo) {
-      setMaxCombo(newCombo);
-    }
-
-    setBoard(newBoard);
-
-    // Remaining pieces
-    const remainingPieces = pieces.filter((_, idx) => idx !== pieceIndex);
-    setSelectedPieceIndex(null);
-    setDraggingPieceIndex(null);
-    setDragPos(null);
-    setHoverRow(null);
-    setHoverCol(null);
-
-    if (remainingPieces.length === 0) {
-      const nextBatch = generateRandomPieces({
-        board: newBoard,
-        rtpPercent: gameConfig.rtpPercent,
-        difficulty: gameConfig.difficulty,
-        isInfluencer: isUserInfluencer,
-        currentMultiplier: newMult,
-        betAmount: betAmount,
-        antiBailoutMode: gameConfig.antiBailoutMode,
-        heavyBlocksForce: gameConfig.heavyBlocksForce,
-        dynamicRetention: gameConfig.dynamicRetention,
-        streakLimiterMultiplier: gameConfig.streakLimiterMultiplier,
-        nearLossPressure: gameConfig.nearLossPressure,
-        winStreakBrake: gameConfig.winStreakBrake,
-        antiComboBlocker: gameConfig.antiComboBlocker,
-        highBetResistance: Boolean(gameConfig.highBetResistance && betAmount >= 10),
-        giantPieceFrequency: gameConfig.giantPieceFrequency,
-        instantLossOnTargetProfit: gameConfig.instantLossOnTargetProfit,
-        tightenOnHighOccupancy: gameConfig.tightenOnHighOccupancy,
-        maxMultiplier: gameConfig.maxMultiplier,
-        retentionAggressiveness: gameConfig.retentionAggressiveness,
-        forceLossOnMaxMultiplier: gameConfig.forceLossOnMaxMultiplier,
-        consecutiveWinDecay: gameConfig.consecutiveWinDecay,
-        smartRtp: gameConfig.smartRtp,
-        smartRtpEasyThreshold: gameConfig.smartRtpEasyThreshold,
-        smartRtpMidThreshold: gameConfig.smartRtpMidThreshold,
-        smartRtpHardThreshold: gameConfig.smartRtpHardThreshold,
-        smartRtpMaxTarget: gameConfig.smartRtpMaxTarget,
-      });
-      setPieces(nextBatch);
-      checkGameOverState(newBoard, nextBatch);
-    } else {
-      setPieces(remainingPieces);
-      checkGameOverState(newBoard, remainingPieces);
+  const handlePlacePiece = async (pieceIndex:number, row:number, col:number) => {
+    const previous = roundRef.current;
+    if (!activeBetId || !previous || previous.over || busy.current || cashoutSuccess || gameOver) return;
+    busy.current = true;
+    setRoundBusy(true);
+    try {
+      const {round} = await postRound('result', {action:'move', betId:activeBetId, version:previous.version, pieceIndex, row, col});
+      applyRound(round);
+      setSelectedPieceIndex(null);
+      setDraggingPieceIndex(null);
+      setDragPos(null);
+      setHoverRow(null);
+      setHoverCol(null);
+      playAudioFx(round.combo > 0 ? 'clear' : 'place', soundEnabled);
+      if (round.over) await confirmResult(activeBetId, round.version);
+    } catch (err:any) {
+      onShowToast(err.message, 'error');
+    } finally {
+      busy.current = false;
+      setRoundBusy(false);
     }
   };
 
@@ -677,43 +520,15 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
     }
   };
 
-  // Cashout / Retirar Lucro
   const handleCashout = async () => {
-    if (cashingOut || gameOver || cashoutSuccess) return;
-
-    const minRequired = gameConfig.minCashoutMultiplier || 1.05;
-    if (multiplier < minRequired) {
-      onShowToast(`Multiplicador mínimo para cashout é de ${minRequired.toFixed(2)}x!`, 'info');
-      return;
-    }
-
+    const round = roundRef.current;
+    if (!round || !activeBetId || busy.current || cashoutSuccess || gameOver || (!round.eligible && !round.over)) return;
+    busy.current = true;
     setCashingOut(true);
-    try {
-      const token = localStorage.getItem('pg_auth_token') || localStorage.getItem('paygateway_token');
-      if (!token || !activeBetId) throw new Error('Entre na conta e inicie uma rodada para confirmar o resultado.');
-      const res = await fetch('/api/games/g_block_puzzle/result', {
-        method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`},
-        body:JSON.stringify({betId:activeBetId}),
-      });
-      const data = await readApiJson(res);
-      if (!res.ok || !Number.isFinite(data.payoutAmount) || data.payoutAmount < 0 || !Number.isFinite(data.balance)) {
-        throw new Error(data.error || 'Resultado financeiro não confirmado.');
-      }
-      const profit = Number(data.payoutAmount);
-      setCurrentBalance(data.balance);
-      onUpdateUserBalance?.(data.balance);
-      playAudioFx(profit > 0 ? 'cashout' : 'fail', soundEnabled);
-      setCashedOutAmount(profit);
-      setCashoutSuccess(true);
-      onShowToast(profit>0?`Prêmio confirmado: R$ ${profit.toLocaleString('pt-BR',{minimumFractionDigits:2})}.`:'Rodada concluída sem prêmio financeiro.',profit>0?'success':'info');
-    } catch (err: any) {
-      onShowToast(err.message || 'Erro ao processar saque do jogo.', 'error');
-    } finally {
-      setCashingOut(false);
-    }
+    try { await confirmResult(activeBetId, round.version); }
+    catch (err:any) { onShowToast(err.message, 'error'); }
+    finally { setCashingOut(false); busy.current = false; }
   };
-
-
 
   // Calculate multiplier tier percentage for level bar (max 10.0x for gauge display)
   const multProgressPercent = Math.min(100, Math.max(0, ((multiplier - 1.0) / 9.0) * 100));
@@ -969,15 +784,16 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
             })}
           </div>
 
+           {startError && <div role="alert"><p>{startError}</p><button type="button" onClick={() => void startRound()}>Tentar iniciar novamente</button></div>}
           {/* RETIRAR GANHOS / CASHOUT BUTTON */}
           <button
             type="button"
             onClick={handleCashout}
-            disabled={cashingOut || gameOver || cashoutSuccess}
+            disabled={roundBusy || cashingOut || gameOver || cashoutSuccess || (!payoutOffer && !roundRef.current?.over)}
             className="w-full py-2.5 sm:py-3.5 px-3 sm:px-4 bg-gradient-to-r from-[#FFD700] via-[#FFC000] to-[#FF9900] hover:brightness-110 active:scale-98 text-[#201200] font-black text-xs sm:text-base rounded-xl sm:rounded-2xl shadow-xl shadow-amber-500/20 transition-all cursor-pointer uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 border border-amber-200/50 font-mono disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
             <DollarSign className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-            <span>CONFIRMAR RESULTADO</span>
+            <span>{roundRef.current?.over ? 'Confirmar encerramento' : payoutOffer > 0 ? `Sacar ${payoutOffer.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}` : clearedLinesTotal === 0 ? 'Complete uma linha para sacar' : 'Alcance o multiplicador mínimo'}</span>
           </button>
         </div>
 
@@ -1048,7 +864,7 @@ export const GameBoardView: React.FC<GameBoardViewProps> = ({
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400">Multiplicador do pagamento:</span>
-                <span className="font-bold text-amber-400">{betAmount > 0 ? (cashedOutAmount / betAmount).toFixed(2) : "0.00"}×</span>
+                <span className="font-bold text-amber-400">{settledMultiplier.toFixed(2)}×</span>
               </div>
               <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-800">
                 <span className="text-emerald-400 font-bold">Total creditado:</span>
