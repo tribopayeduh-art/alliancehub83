@@ -131,7 +131,7 @@ export async function subscribeToWebPush(swReg: ServiceWorkerRegistration) {
     }
 
     // Fetch VAPID Public Key from backend
-    const res = await fetch('/api/push/vapid-public-key');
+    const res = await fetch('/api/push/vapid-public-key', {cache:'no-store'});
     if (!res.ok) return null;
     const { publicKey } = await readApiJson(res);
     if (!publicKey) return null;
@@ -156,8 +156,7 @@ export async function subscribeToWebPush(swReg: ServiceWorkerRegistration) {
           }
           if (!match) {
             console.log('[WebPush] Chave VAPID alterada ou incompatível. Recriando inscrição push...');
-            await subscription.unsubscribe();
-            subscription = null;
+            if (await subscription.unsubscribe()) subscription = null;
           }
         }
       } catch (checkErr) {
@@ -229,7 +228,7 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   }
 
   try {
-    const reg = await navigator.serviceWorker.register('/sw.js?v=pwa-push-v11', { scope: '/', updateViaCache: 'none' });
+    const reg = await navigator.serviceWorker.register('/sw.js?v=pwa-push-v12', { scope: '/', updateViaCache: 'none' });
     await reg.update();
     swRegistration = reg;
     console.log('Service Worker registrado com sucesso:', reg.scope);

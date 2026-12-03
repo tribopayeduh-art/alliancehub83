@@ -871,11 +871,6 @@ async function startServer() {
         if (resolved) targetUserId = resolved;
       }
 
-      // Fallback para userId enviado no body se verificado no banco
-      if ((targetUserId === 'guest' || !targetUserId) && req.body.userId) {
-        const directCandidate = await dbService.getUserById(String(req.body.userId).trim());
-        if (directCandidate) targetUserId = directCandidate.id;
-      }
 
       const docId = subscriptionDocumentId(subscription.endpoint);
       const existingSubs = await dbService.getPushSubscriptions();
@@ -905,7 +900,7 @@ async function startServer() {
         subscription,
         userId: targetUserId,
         isAffiliate: isAff,
-        preferences: preferences || { registration: true, ftd: true, pixPending: true, gameActivity: true },
+        preferences: preferences || (previous?.userId === targetUserId ? previous.preferences : undefined) || { registration: true, ftd: true, pixPending: true, gameActivity: true },
         endpoint: subscription.endpoint,
         userAgent: String(req.headers['user-agent'] || '').slice(0, 500),
         createdAt: previous?.createdAt || now,
@@ -4367,15 +4362,20 @@ CREATE TABLE IF NOT EXISTS system_settings (
       if(started.duplicate)return res.status(started.entry.status==='completed'?200:409).json({success:started.entry.status==='completed',message:'Este envio já foi registrado. Consulte o histórico antes de tentar novamente.',historyEntry:started.entry,error:started.entry.status==='completed'?undefined:'Envio já iniciado; não será repetido.'});
       claimed=true;
       let sentCount=0,failedCount=0,expiredCount=0;
+      const failureCodes: Record<string, number> = {};
       const payload=JSON.stringify({title:config.title,body:config.body,url:config.url,silent:config.silent,icon:'/notification-x.png',badge:'/notification-badge.png',tag:requestId,type:'SHOW_NOTIFICATION'});
       // Bounded concurrency and finite network timeouts for serverless runtimes.
-      for(let i=0;i<subscriptions.length;i+=10){
-        await Promise.all(subscriptions.slice(i,i+10).map(async item=>{
-          try{await webpush.sendNotification(item.subscription as webpush.PushSubscription,payload,{TTL:config.ttl,urgency:config.urgency as any,timeout:4000});sentCount++;}
-          catch(err:any){if([404,410].includes(err.statusCode)){expiredCount++;await dbService.deletePushSubscription(item.id||item.endpoint).catch(()=>{});}else failedCount++;}
+      for(let i=0;i<subscriptions.length;i+=15){
+        await Promise.all(subscriptions.slice(i,i+15).map(async item=>{
+          try{await webpush.sendNotification(item.subscription as webpush.PushSubscription,payload,{TTL:config.ttl,urgency:config.urgency as any,timeout:6000});sentCount++;}
+          catch(err:any){
+            const code=Number.isInteger(err.statusCode)?String(err.statusCode):err.code==='ETIMEDOUT'?'timeout':'network';
+            failureCodes[code]=(failureCodes[code]||0)+1;
+            if([404,410].includes(err.statusCode)){expiredCount++;await dbService.deletePushSubscription(item.id||item.endpoint).catch(()=>{});}else failedCount++;
+          }
         }));
       }
-      const historyEntry={...started.entry,status:'completed',sentCount,failedCount,expiredCount,completedAt:new Date().toISOString()};
+      const historyEntry={...started.entry,status:'completed',sentCount,failedCount,expiredCount,failureCodes,completedAt:new Date().toISOString()};
       await campaignRef.set(historyEntry);
       res.json({success:true,message:`${sentCount} dispositivo(s) aceitaram o envio; ${failedCount} falha(s), ${expiredCount} inscrição(ões) expirada(s).`,historyEntry});
     }catch(err:any){
