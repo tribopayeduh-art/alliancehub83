@@ -78,3 +78,31 @@ test('the database credits exactly the displayed cashout once, ignoring client m
   assert.equal(result?.multiplier,1.71);
   assert.equal(result?.profitAmount,7.10);
 });
+
+test('Bubble settle credits the validated shot quote and ignores amounts sent by the browser',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite');
+ const {readFileSync,readdirSync}=await import('node:fs');
+ const {dbService,documentDb}=await import('../server/db.ts');
+ const {blockSettlement}=await import('../server/blockSettlement.ts');
+ const {createBubbleRound}=await import('../server/bubbleRound.ts');
+ const {settleBubble}=await import('../server/gameSync.ts');
+ const pg=new PGlite();t.after(()=>pg.close());
+ await pg.exec('create role anon;create role authenticated;create role service_role bypassrls;');
+ const dir=new URL('../supabase/migrations/',import.meta.url);
+ await pg.exec(readFileSync(new URL(readdirSync(dir).find(n=>n.endsWith('_inex_authoritative_store.sql'))!,dir),'utf8'));
+ t.mock.method(documentDb,'rpc',async(name:string,args:Record<string,unknown>)=>{
+  const values=Object.values(args).map(v=>typeof v==='object'?JSON.stringify(v):v);
+  return (await pg.query<{result:any}>(`select public.${name}(${values.map((_,i)=>'$'+(i+1)).join(',')}) result`,values as any[])).rows[0].result;
+ });
+ const user={id:'bubble-owner',balance:100,role:'user'} as any;
+ const bet={id:'bubble-shots_test',gameId:'g_bubble_blast',userId:user.id,betAmount:10,payoutAmount:0,multiplier:1,status:'active',difficulty:'medium',createdAt:new Date().toISOString()} as const;
+ await documentDb.collection('users').doc(user.id).set(user);
+ assert.equal(await blockSettlement.start(bet),90);
+ await documentDb.collection('roundAuthorities').doc(bet.id).set({...createBubbleRound(bet,{maxMultiplier:8}),grid:[{r:0,c:4,color:0},{r:0,c:5,color:0},{r:0,c:0,color:1}],shot:0,next:1});
+ const cash=(version:number)=>settleBubble(dbService,user,{betId:bet.id,version,result:'cashout',score:1e9,payout:1e9});
+ await assert.rejects(cash(0),/indisponível/);
+ const move={betId:bet.id,action:'shoot',version:0,x:210,y:200};
+ assert.equal((await settleBubble(dbService,user,move)).round?.payoutCents,1510);
+ assert.equal((await settleBubble(dbService,user,move)).round?.version,1);
+ for(const result of await Promise.all([cash(1),cash(1)])){assert.equal(result.payoutAmount,15.10);assert.equal(result.balanceCents,10510);}
+});

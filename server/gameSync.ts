@@ -18,19 +18,27 @@ export async function startBubble(db:any,user:UserDB|null,body:any,key?:string){
  const amount=cents/100;
  if(config.status==='inactive'||config.maintenance)throw failure('O jogo está em manutenção.');
  if(amount<(config.minBet??5)||amount>(config.maxBet??500))throw failure('Entrada fora dos limites do jogo.');
- const id=betId('bubble',user.id,key);
+ const authoritative=body.model==='bubble-shots-v1';
+ const id=betId(authoritative?'bubble-shots':'bubble',user.id,key);
  const bet:GameBetDB={id,gameId:'g_bubble_blast',userId:user.id,betAmount:amount,payoutAmount:0,profitAmount:-amount,multiplier:1,status:'active',difficulty:config.difficulty||'medium',createdAt:new Date().toISOString()};
- const balance=await db.startGameBetAtomic(bet,'BubbleWin');
- return {ok:true,betId:id,balanceCents:Math.round(balance*100),rtpPercent:config.rtpPercent??95,difficulty:config.difficulty||'medium'};
+ const balance=authoritative?await blockSettlement.start(bet):await db.startGameBetAtomic(bet,'BubbleWin');
+ return {ok:true,betId:id,balanceCents:Math.round(balance*100),rtpPercent:config.rtpPercent??95,difficulty:config.difficulty||'medium',...(authoritative?{round:await blockSettlement.bubbleState(id,user.id)}:{})};
 }
 export async function settleBubble(db:any,user:UserDB|null,body:any){
  player(user);
  if(typeof body.betId!=='string'||!body.betId)throw failure('Informe a rodada iniciada.');
  const bet=await db.getGameBetById(body.betId);
  if(!bet||bet.userId!==user.id||bet.gameId!=='g_bubble_blast')throw failure('Rodada não encontrada.',404);
- const balance=await db.settleGameBetAtomic(bet.id,user.id,0,'cashed_out','BubbleWin','g_bubble_blast');
+ const authoritative=bet.id.startsWith('bubble-shots_');
+ if(authoritative&&body.action==='state')return {status:bet.status,round:await blockSettlement.bubbleState(bet.id,user.id),balanceCents:Math.round(user.balance*100)};
+ if(authoritative&&body.action==='shoot'){
+  const {version,x,y}=body;
+  if(!Number.isSafeInteger(version)||version<0)throw failure('Jogada inválida.');
+  return {round:await blockSettlement.shootBubble(bet.id,user.id,{version,x,y})};
+ }
+ const balance=authoritative?await blockSettlement.settle(bet.id,user.id,body.version,'g_bubble_blast',body.result):await db.settleGameBetAtomic(bet.id,user.id,0,'cashed_out','BubbleWin','g_bubble_blast');
  const settled=await db.getGameBetById(bet.id),payout=Number(settled.payoutAmount||0);
- return {ok:true,won:payout>0,payoutAmount:payout,balanceCents:Math.round(balance*100),financialModel:'server-authoritative'};
+ return {ok:true,won:payout>0,payoutAmount:payout,multiplier:settled.multiplier,balanceCents:Math.round(balance*100),financialModel:'server-authoritative'};
 }
 export async function settleSubway(db:any,user:UserDB|null,body:any){
  player(user);
